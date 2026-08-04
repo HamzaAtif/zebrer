@@ -15,7 +15,7 @@ Recommended canonical origin: a future branded domain pointing to Vercel. Until 
 - Brand is **ZEBRER** with tagline **Wear Your Story**; launch market is Pakistan and currency is PKR.
 - Categories are imported shirts, minimal logo shirts, drop shoulders, baggy trousers/pants, and baggy clothing; launch sizes are M, L, XL.
 - COD is the sole live payment method; cards are not simulated.
-- `+923261154801` is the provisional configured WhatsApp number. The reference card’s different number is not used and must be reconciled before launch.
+- `+923261154801` is the owner-confirmed WhatsApp number (local format `03261154801`). The conflicting number on the reference card is not used.
 - The supplied files are identity references, not verified production product photography or final vector assets.
 - Development seed products, rates, measurements, policies, and imagery are visibly labeled or documented as provisional.
 - Sales and coupons do not stack by default. Price-derived promotions win unless an owner-approved coupon is explicitly configured to stack.
@@ -251,4 +251,3 @@ Implementation may proceed with safe fallbacks; these inputs are required before
 7. Confirmed admin email and secure one-time custom-claim bootstrap; the previously shared password must be changed and must never be provided in committed files or chat.
 8. Business/legal identity, approved privacy/terms text, support hours, and return address.
 9. TikTok URL if desired; launch/defer decisions for Google sign-in, coupons, reviews, wishlist, search suggestions, and courier tracking.
-

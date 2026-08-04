@@ -3,7 +3,7 @@
 ## Launch blockers
 
 - Select the canonical production URL and future branded domain; authorize deployment and redirects.
-- Confirm the public support email and the correct call/WhatsApp number. The supplied business-card image conflicts with provisional `+923261154801`.
+- Confirm the public support email. WhatsApp was confirmed by the owner as `03261154801` (`+923261154801`) on 2026-08-04.
 - Approve courier, serviceable cities/zones, rates, free-shipping threshold, delivery windows, COD coverage, return-to-origin costs, and exchange/return policy.
 - Supply the final catalog: SKU, colors, stock, M/L/XL garment measurements, fabric/composition/GSM, care, verified origin/import evidence, final prices, and campaign dates.
 - Approve every final product/model image and confirm usage/model-release rights.

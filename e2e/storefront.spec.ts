@@ -33,7 +33,7 @@ test("local verified customer records COD before WhatsApp", async ({ page }) => 
   await page.getByLabel("Province / region").selectOption("Sindh");
   await page.getByLabel("City").fill("Karachi");
   await page.getByLabel("Complete delivery address").fill("House 12, Street 4, Karachi");
-  await page.getByRole("button", { name: "Place Cash on Delivery order" }).click();
+  await page.getByRole("button", { name: "Place order & open WhatsApp" }).click();
   await expect(page.getByText("Order recorded")).toBeVisible();
   const whatsapp = page.getByRole("link", { name: "Open WhatsApp to Confirm Order" });
   await expect(whatsapp).toHaveAttribute("href", /wa\.me\/923261154801\?text=/);
