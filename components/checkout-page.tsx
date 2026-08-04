@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth, useCart } from "@/components/providers";
 import { authHeaders } from "@/lib/client/api";
@@ -15,7 +14,6 @@ const provinces = ["Sindh", "Punjab", "Islamabad Capital Territory", "Khyber Pak
 export function CheckoutPage() {
   const { user, ready, getIdToken } = useAuth();
   const { lines, catalog, clear } = useCart();
-  const router = useRouter();
   const [same, setSame] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,8 +29,6 @@ export function CheckoutPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setBusy(true); setError("");
-    const whatsappTab = window.open("about:blank", "_blank");
-    if (whatsappTab) whatsappTab.opener = null;
     const form = new FormData(event.currentTarget);
     const mobile = String(form.get("mobile"));
     const customer = { fullName: String(form.get("fullName")), email: user.email, mobile, whatsapp: same ? mobile : String(form.get("whatsapp")), province: String(form.get("province")), city: String(form.get("city")), address: String(form.get("address")), landmark: String(form.get("landmark") || ""), postalCode: String(form.get("postalCode") || ""), notes: String(form.get("notes") || "") };
@@ -44,10 +40,9 @@ export function CheckoutPage() {
       if (!response.ok) throw new Error(payload.error || "Unable to place order");
       if (!payload.order) throw new Error("The recorded order could not be loaded");
       const whatsappUrl = buildWhatsAppUrl(payload.order, siteConfig.whatsappNumber);
-      clear(); setKey(crypto.randomUUID()); router.push(`/order/${payload.order.id}`);
-      if (whatsappTab && !whatsappTab.closed) whatsappTab.location.replace(whatsappUrl);
-      else window.location.assign(whatsappUrl);
-    } catch (failure) { whatsappTab?.close(); setError(failure instanceof Error ? failure.message : "Unable to place order"); setBusy(false); }
+      clear(); setKey(crypto.randomUUID());
+      window.location.assign(whatsappUrl);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to place order"); setBusy(false); }
   };
 
   return (

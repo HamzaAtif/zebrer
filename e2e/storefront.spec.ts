@@ -33,10 +33,13 @@ test("local verified customer records COD before WhatsApp", async ({ page }) => 
   await page.getByLabel("Province / region").selectOption("Sindh");
   await page.getByLabel("City").fill("Karachi");
   await page.getByLabel("Complete delivery address").fill("House 12, Street 4, Karachi");
+  await page.route("https://wa.me/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<h1>WhatsApp handoff</h1>" }));
   await page.getByRole("button", { name: "Place order & open WhatsApp" }).click();
-  await expect(page.getByText("Order recorded")).toBeVisible();
-  const whatsapp = page.getByRole("link", { name: "Open WhatsApp to Confirm Order" });
-  await expect(whatsapp).toHaveAttribute("href", /wa\.me\/923261154801\?text=/);
+  await expect(page).toHaveURL(/wa\.me\/923261154801\?text=/);
+  const message = new URL(page.url()).searchParams.get("text") || "";
+  expect(message).toContain("Hi Zebrer team!");
+  expect(message).toContain("Sand Structure Overshirt");
+  expect(message).toContain("House 12, Street 4, Karachi");
 });
 
 test("admin API remains gated and local demo is visibly isolated", async ({ page }) => {
