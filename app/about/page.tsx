@@ -1,0 +1,5 @@
+import type { Metadata } from "next";
+import { ContentPage } from "@/components/content-page";
+export const metadata: Metadata = { title: "About" };
+export default function Page() { return <ContentPage eyebrow="Zebrer / Pakistan" title="Wear Your Story" intro="Zebrer is being built as a confident, restrained menswear label with generous silhouettes and a strong point of view."><h2>A name that moves differently</h2><p>The geometric Z, wide wordmark, and warm bronze-on-black palette create an identity that is direct without being loud. The first collection focuses on drop shoulders, baggy trousers, minimal shirts, and relaxed layers.</p><h2>What is real today</h2><p>This is a production-ready development storefront. Its code, calculation rules, order workflow, and safeguards are implemented; product facts, photography, policies, and courier promises remain clearly provisional until the owner approves them.</p><h2>Built on honest commerce</h2><p>Prices and discounts are derived, scarcity is never fabricated, COD orders are stored before confirmation, and customer information is handled through least-privilege access.</p></ContentPage>; }
+

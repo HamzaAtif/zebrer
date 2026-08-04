@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function safeProfile() {
+      return request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'consentVersion', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email;
+    }
+    function safeCart(uid) {
+      return request.resource.data.keys().hasOnly(['userId', 'items', 'version', 'updatedAt'])
+        && request.resource.data.userId == uid
+        && request.resource.data.version == 1
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 25;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) && safeProfile();
+      allow delete: if false;
+    }
+
+    match /products/{productId} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if false;
+      match /variants/{variantId} {
+        allow read: if get(/databases/$(database)/documents/products/$(productId)).data.published == true || isAdmin();
+        allow write: if false;
+      }
+    }
+    match /categories/{id} { allow read: if resource.data.published == true || isAdmin(); allow write: if false; }
+    match /collections/{id} { allow read: if resource.data.published == true || isAdmin(); allow write: if false; }
+    match /sizeGuides/{id} { allow read: if resource.data.published == true || isAdmin(); allow write: if false; }
+    match /campaigns/{id} { allow read: if resource.data.published == true || isAdmin(); allow write: if false; }
+    match /content/{id} { allow read: if resource.data.published == true || isAdmin(); allow write: if false; }
+
+    match /carts/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) && safeCart(uid);
+      allow delete: if isOwner(uid);
+    }
+
+    match /orders/{orderId} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false;
+      match /history/{eventId} { allow read: if isAdmin(); allow write: if false; }
+    }
+
+    match /inventory/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /shippingZones/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /coupons/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /couponRedemptions/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /auditLogs/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /idempotency/{id} { allow read, write: if false; }
+    match /rateLimits/{id} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

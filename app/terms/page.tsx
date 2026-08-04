@@ -1,0 +1,5 @@
+import type { Metadata } from "next";
+import { ContentPage } from "@/components/content-page";
+export const metadata: Metadata = { title: "Terms" };
+export default function Page() { return <ContentPage eyebrow="Draft terms" title="Simple terms, pending approval." intro="These development terms are placeholders for owner-approved legal language and are not ready for a production launch."><h2>Orders</h2><p>Cash on Delivery orders are subject to product availability, verified customer details, supported delivery location, and confirmation. A recorded order is not a guarantee of courier acceptance.</p><h2>Pricing</h2><p>All amounts are in PKR. Displayed discounts are computed from current and compare-at prices. The trusted server determines the final subtotal, discount, shipping, and total.</p><h2>Products</h2><p>Development images, measurements, material descriptions, stock, care, and origin statements must be replaced with verified production information before sale.</p><h2>Contact and business identity</h2><p>Final legal entity, support hours, return address, dispute process, and policy effective date require owner approval.</p></ContentPage>; }
+
