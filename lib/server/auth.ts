@@ -18,8 +18,16 @@ export async function requireAppCheck(request: Request) {
   await adminServices().appCheck.verifyToken(token);
 }
 
+const demoUidPattern = /^demo-[A-Za-z0-9@._+-]{1,90}$/;
+
+function demoEmail(value: string | null) {
+  return value && /^[^\s@]{1,64}@[^\s@]{3,95}$/.test(value) ? value : "customer@zebrer.invalid";
+}
+
 function demoAllowed() {
-  return process.env.NODE_ENV !== "production" && !firebaseServerAvailable();
+  const environment = process.env.NODE_ENV;
+  if (environment !== "development" && environment !== "test") return false;
+  return !firebaseServerAvailable();
 }
 
 export async function requireUser(request: Request): Promise<TrustedUser> {
@@ -36,10 +44,10 @@ export async function requireUser(request: Request): Promise<TrustedUser> {
   }
   if (demoAllowed()) {
     const uid = request.headers.get("x-zebrer-demo-user");
-    if (uid?.startsWith("demo-")) {
+    if (uid && demoUidPattern.test(uid)) {
       return {
-        uid: uid.slice(0, 100),
-        email: request.headers.get("x-zebrer-demo-email") || "customer@zebrer.invalid",
+        uid,
+        email: demoEmail(request.headers.get("x-zebrer-demo-email")),
         emailVerified: true,
         admin: request.headers.get("x-zebrer-demo-admin") === "1",
         demo: true,
