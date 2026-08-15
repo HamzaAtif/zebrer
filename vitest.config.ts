@@ -7,6 +7,6 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
     exclude: ["e2e/**", "node_modules/**", ".next/**", "dist/**"],
-    coverage: { reporter: ["text", "html"], include: ["lib/commerce/**/*.ts"] },
+    coverage: { reporter: ["text", "html"], include: ["lib/**/*.ts"] },
   },
 });
