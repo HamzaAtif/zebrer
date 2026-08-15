@@ -3,9 +3,11 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { FieldValue } from "firebase-admin/firestore";
 import type { AdminContent, AdminCoupon, AdminCampaign, AdminCategory, AdminCollection, AdminShippingZone, AdminSizeGuide, AdminStoreSnapshot, AdminWritableResource, AdminWritableValue } from "@/lib/admin-types";
+import { AppError, codedError } from "@/lib/errors";
 import { products as developmentProducts, categoryLabels } from "@/lib/catalog";
 import { siteConfig } from "@/lib/config";
 import { developmentFreeShippingThreshold, developmentShippingZones } from "@/lib/commerce/shipping";
+import { logServerError } from "@/lib/server/log";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
 import type { TrustedUser } from "@/lib/server/auth";
 import type { Product } from "@/lib/types";
@@ -26,11 +28,18 @@ function defaultSnapshot(): AdminStoreSnapshot {
 }
 
 async function loadDemo(): Promise<AdminStoreSnapshot> {
+  let raw: string;
   try {
-    const parsed = JSON.parse(await readFile(demoPath, "utf8")) as AdminStoreSnapshot;
+    raw = await readFile(demoPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaultSnapshot();
+    throw error;
+  }
+  try {
+    const parsed = JSON.parse(raw) as AdminStoreSnapshot;
     return { ...defaultSnapshot(), ...parsed, customers: [] };
-  } catch {
-    return defaultSnapshot();
+  } catch (error) {
+    throw new Error(`Demo admin store at ${demoPath} is not valid JSON; move or delete the file to rebuild it`, { cause: error });
   }
 }
 
@@ -48,7 +57,7 @@ function serialDemo<T>(operation: () => Promise<T>) {
 }
 
 function assertAdmin(user: TrustedUser) {
-  if (!user.admin) throw new Error("ADMIN_REQUIRED");
+  if (!user.admin) throw codedError("ADMIN_REQUIRED", 403);
 }
 
 function documentId(value: AdminWritableValue) {
@@ -62,7 +71,12 @@ export async function getAdminStore(user: TrustedUser): Promise<AdminStoreSnapsh
   const resourceNames: AdminWritableResource[] = ["products", "categories", "collections", "sizeGuides", "campaigns", "coupons", "shippingZones", "content"];
   const [resources, customersSnapshot, inventorySnapshot] = await Promise.all([
     Promise.all(resourceNames.map((resource) => db.collection(resource).limit(500).get())),
-    db.collection("users").orderBy("updatedAt", "desc").limit(100).get().catch(() => db.collection("users").limit(100).get()),
+    db.collection("users").orderBy("updatedAt", "desc").limit(100).get().catch((error: unknown) => {
+      // A missing composite index is the only failure the unordered read can recover from.
+      if ((error as { code?: number | string }).code !== 9 && (error as { code?: number | string }).code !== "failed-precondition") throw error;
+      logServerError("admin-store.customers-order-by", error);
+      return db.collection("users").limit(100).get();
+    }),
     db.collection("inventory").limit(2_000).get(),
   ]);
   const inventory = Object.fromEntries(inventorySnapshot.docs.map((document) => [document.id, Number(document.get("stock") || 0)]));
@@ -104,13 +118,13 @@ export async function saveAdminResource(user: TrustedUser, resource: AdminWritab
 
 export async function deleteAdminResource(user: TrustedUser, resource: AdminWritableResource, id: string) {
   assertAdmin(user);
-  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) throw new Error("Invalid resource ID");
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) throw new AppError("Invalid resource ID");
   if (user.demo || !firebaseServerAvailable()) {
     return serialDemo(async () => {
       const data = await loadDemo();
       const values = data[resource] as AdminWritableValue[];
       const existing = values.find((entry) => entry.id === id);
-      if (!existing) throw new Error("Resource not found");
+      if (!existing) throw new AppError("Resource not found", { status: 404 });
       (data[resource] as AdminWritableValue[]) = values.filter((entry) => entry.id !== id);
       await saveDemo(data);
       return existing;
@@ -138,8 +152,8 @@ export function recordDemoCouponUse(code: string) {
   return serialDemo(async () => {
     const data = await loadDemo();
     const coupon = data.coupons.find((entry) => entry.code === code);
-    if (!coupon) throw new Error("Coupon is no longer available");
-    if (coupon.used >= coupon.totalLimit) throw new Error("Coupon usage limit reached");
+    if (!coupon) throw new AppError("Coupon is no longer available");
+    if (coupon.used >= coupon.totalLimit) throw new AppError("Coupon usage limit reached");
     coupon.used += 1;
     coupon.updatedAt = new Date().toISOString();
     await saveDemo(data);

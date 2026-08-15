@@ -1,3 +1,4 @@
+import { AppError } from "@/lib/errors";
 import { formatPkr } from "@/lib/commerce/money";
 import type { Order } from "@/lib/types";
 
@@ -37,6 +38,6 @@ export function buildWhatsAppMessage(order: Order, options: { requestOnly?: bool
 
 export function buildWhatsAppUrl(order: Order, configuredNumber: string, options: { requestOnly?: boolean } = {}) {
   const digits = configuredNumber.replace(/\D/g, "");
-  if (!/^923\d{9}$/.test(digits)) throw new Error("WhatsApp support number is invalid");
+  if (!/^923\d{9}$/.test(digits)) throw new AppError("WhatsApp support number is invalid");
   return `https://wa.me/${digits}?text=${encodeURIComponent(buildWhatsAppMessage(order, options))}`;
 }

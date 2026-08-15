@@ -70,7 +70,8 @@ function parseStored<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
+  } catch (error) {
+    console.warn(`[zebrer] Ignoring unreadable "${key}" browser storage entry.`, error);
     return fallback;
   }
 }
@@ -166,6 +167,7 @@ function CartProvider({ children }: { children: ReactNode }) {
   const [catalogReady, setCatalogReady] = useState(false);
   const [ready, setReady] = useState(false);
   const [notices, setNotices] = useState<string[]>([]);
+  const addNotice = useCallback((notice: string) => setNotices((current) => current.includes(notice) ? current : [...current, notice]), []);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -178,18 +180,26 @@ function CartProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     fetch("/api/catalog").then(async (response) => {
       const data = await response.json();
-      if (!cancelled && response.ok && Array.isArray(data.products)) {
-        setCatalog(data.products as Product[]);
-        if (Array.isArray(data.content) && typeof data.content[0]?.announcement === "string") setAnnouncement(data.content[0].announcement);
-      }
-    }).catch(() => undefined).finally(() => { if (!cancelled) setCatalogReady(true); });
+      if (!response.ok || !Array.isArray(data.products)) throw new Error(data.error || "The catalog response was not usable");
+      if (cancelled) return;
+      setCatalog(data.products as Product[]);
+      if (Array.isArray(data.content) && typeof data.content[0]?.announcement === "string") setAnnouncement(data.content[0].announcement);
+    }).catch((error: unknown) => {
+      console.error("[zebrer] Live catalog request failed.", error);
+      if (!cancelled) addNotice("Live pricing and stock could not be loaded; the trusted server still recalculates your order at checkout.");
+    }).finally(() => { if (!cancelled) setCatalogReady(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [addNotice]);
 
   useEffect(() => {
     if (!ready) return;
-    window.localStorage.setItem(cartKey, JSON.stringify(lines));
-  }, [lines, ready]);
+    try {
+      window.localStorage.setItem(cartKey, JSON.stringify(lines));
+    } catch (error) {
+      console.error("[zebrer] Cart could not be written to browser storage.", error);
+      queueMicrotask(() => addNotice("Your bag cannot be saved in this browser, so it will be lost when the tab closes."));
+    }
+  }, [addNotice, lines, ready]);
 
   useEffect(() => {
     const firebase = getFirebaseClient();
@@ -202,9 +212,12 @@ function CartProvider({ children }: { children: ReactNode }) {
       const merged = mergeCarts(lines, remote, catalog);
       if (cancelled) return;
       setLines(merged.lines);
-      setNotices(merged.notices);
+      setNotices((current) => [...new Set([...current, ...merged.notices])]);
       await setDoc(cartRef, { userId: user.uid, items: merged.lines, updatedAt: serverTimestamp(), version: 1 }, { merge: true });
-    })().catch(() => setNotices(["Cart sync is temporarily unavailable; this device copy is safe."]));
+    })().catch((error: unknown) => {
+      console.error("[zebrer] Cart merge failed.", error);
+      addNotice("Cart sync is temporarily unavailable; this device copy is safe.");
+    });
     return () => { cancelled = true; };
     // Merge once for each authenticated identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,10 +228,13 @@ function CartProvider({ children }: { children: ReactNode }) {
     if (!ready || !user || !firebase) return;
     const timeout = window.setTimeout(() => {
       setDoc(doc(firebase.db, "carts", user.uid), { userId: user.uid, items: lines, updatedAt: serverTimestamp(), version: 1 }, { merge: true })
-        .catch(() => setNotices(["Cart changes are saved on this device and will sync when the connection recovers."]));
+        .catch((error: unknown) => {
+          console.error("[zebrer] Cart write failed.", error);
+          addNotice("Cart changes are saved on this device and will sync when the connection recovers.");
+        });
     }, 350);
     return () => window.clearTimeout(timeout);
-  }, [lines, ready, user]);
+  }, [addNotice, lines, ready, user]);
 
   const add = useCallback((productId: string, variantId: string, quantity = 1) => {
     setLines((current) => {

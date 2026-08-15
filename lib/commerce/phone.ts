@@ -1,3 +1,5 @@
+import { AppError } from "@/lib/errors";
+
 export function normalizePakistanPhone(value: string) {
   const compact = value.trim().replace(/[\s()-]/g, "");
   let digits = compact.replace(/^\+/, "");
@@ -5,7 +7,7 @@ export function normalizePakistanPhone(value: string) {
   if (digits.startsWith("0")) digits = `92${digits.slice(1)}`;
   else if (digits.startsWith("3")) digits = `92${digits}`;
   if (!/^923\d{9}$/.test(digits)) {
-    throw new Error("Enter a valid Pakistani mobile number");
+    throw new AppError("Enter a valid Pakistani mobile number");
   }
   return `+${digits}`;
 }

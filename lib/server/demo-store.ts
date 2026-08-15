@@ -1,6 +1,7 @@
 import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { AppError } from "@/lib/errors";
 import { products } from "@/lib/catalog";
 import { calculateCheckout } from "@/lib/commerce/checkout";
 import { validateCoupon } from "@/lib/commerce/coupon";
@@ -18,14 +19,25 @@ const directory = path.join(process.cwd(), ".data");
 const storePath = path.join(directory, "zebrer-demo-store.json");
 let queue = Promise.resolve();
 
+function emptyStore(): DemoData {
+  return {
+    orders: [],
+    inventory: Object.fromEntries(products.flatMap((product) => product.variants.map((variant) => [variant.id, variant.stock]))),
+  };
+}
+
 async function load(): Promise<DemoData> {
+  let raw: string;
   try {
-    return JSON.parse(await readFile(storePath, "utf8")) as DemoData;
-  } catch {
-    return {
-      orders: [],
-      inventory: Object.fromEntries(products.flatMap((product) => product.variants.map((variant) => [variant.id, variant.stock]))),
-    };
+    raw = await readFile(storePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyStore();
+    throw error;
+  }
+  try {
+    return JSON.parse(raw) as DemoData;
+  } catch (error) {
+    throw new Error(`Demo order store at ${storePath} is not valid JSON; move or delete the file to rebuild it`, { cause: error });
   }
 }
 
@@ -38,7 +50,7 @@ async function save(data: DemoData) {
 
 export async function resetDemoStoreForTests() {
   if (process.env.NODE_ENV !== "test") throw new Error("Test reset is available only under NODE_ENV=test");
-  await save({ orders: [], inventory: Object.fromEntries(products.flatMap((product) => product.variants.map((variant) => [variant.id, variant.stock]))) });
+  await save(emptyStore());
 }
 
 function serial<T>(operation: () => Promise<T>) {
@@ -70,7 +82,7 @@ export function createDemoOrder(input: { userId: string; idempotencyKey: string;
     if (input.couponCode) {
       couponCode = input.couponCode.trim().toUpperCase();
       const configured = commerce.coupons.find((entry) => entry.code === couponCode);
-      if (!configured) throw new Error("Coupon is not valid");
+      if (!configured) throw new AppError("Coupon is not valid");
       const userUsed = data.orders.filter((order) => order.userId === input.userId && order.couponCode === couponCode).length;
       couponDiscount = validateCoupon({ ...configured, userUsed, eligibleProductIds: configured.eligibleProductIds.length ? configured.eligibleProductIds : undefined }, input.lines, catalog, base.totals.subtotal);
     }
@@ -114,7 +126,7 @@ export function transitionDemoOrder(orderId: string, status: OrderStatus, actorU
   return serial(async () => {
     const data = await load();
     const order = data.orders.find((entry) => entry.id === orderId);
-    if (!order) throw new Error("Order not found");
+    if (!order) throw new AppError("Order not found", { status: 404 });
     assertOrderTransition(order.status, status);
     const previous = order.status;
     order.status = status;

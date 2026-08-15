@@ -15,7 +15,7 @@ export function OrderReceipt({ orderId }: { orderId: string }) {
   const [error, setError] = useState("");
   useEffect(() => {
     if (!user) return;
-    authHeaders(user, getIdToken).then((headers) => fetch(`/api/orders/${encodeURIComponent(orderId)}`, { headers })).then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error); setOrder(data.order); }).catch(() => setError("This order could not be loaded for the current account."));
+    authHeaders(user, getIdToken).then((headers) => fetch(`/api/orders/${encodeURIComponent(orderId)}`, { headers })).then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error); setOrder(data.order); }).catch((error: unknown) => { console.error("[zebrer] Order receipt request failed.", error); setError("This order could not be loaded for the current account."); });
   }, [getIdToken, orderId, user]);
   if (!ready) return <main className="page-shell"><div className="skeleton-block" /></main>;
   if (!user) return <main className="page-shell gate-page"><h1>Sign in to view this receipt.</h1><Link className="button button-primary" href="/login">Sign in</Link></main>;

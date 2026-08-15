@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { AppError } from "@/lib/errors";
 import { requireAdmin, requireAppCheck } from "@/lib/server/auth";
+import { errorResponse } from "@/lib/server/error-response";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
 import { assertRateLimit } from "@/lib/server/rate-limit";
 
@@ -12,15 +14,15 @@ export async function POST(request: Request) {
     await requireAppCheck(request);
     const user = await requireAdmin(request);
     assertRateLimit("admin-media", user.uid, 40, 10 * 60 * 1000);
-    if (user.demo || !firebaseServerAvailable()) throw new Error("Local demo media stays in public/images/development; Firebase Storage is required for uploads");
+    if (user.demo || !firebaseServerAvailable()) throw new AppError("Local demo media stays in public/images/development; Firebase Storage is required for uploads");
     const form = await request.formData();
     const file = form.get("file");
     const productId = String(form.get("productId") || "");
-    if (!(file instanceof File)) throw new Error("Choose an image file");
-    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(productId)) throw new Error("Save a valid product ID before uploading media");
+    if (!(file instanceof File)) throw new AppError("Choose an image file");
+    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(productId)) throw new AppError("Save a valid product ID before uploading media");
     const extension = contentTypes[file.type];
-    if (!extension) throw new Error("Use JPEG, PNG, WebP, or AVIF media");
-    if (file.size < 1 || file.size > 15 * 1024 * 1024) throw new Error("Media must be smaller than 15 MB");
+    if (!extension) throw new AppError("Use JPEG, PNG, WebP, or AVIF media");
+    if (file.size < 1 || file.size > 15 * 1024 * 1024) throw new AppError("Media must be smaller than 15 MB");
     const bucket = adminServices().storage.bucket();
     const objectName = `products/${productId}/${crypto.randomUUID()}.${extension}`;
     const token = crypto.randomUUID();
@@ -28,7 +30,9 @@ export async function POST(request: Request) {
     const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(objectName)}?alt=media&token=${token}`;
     return NextResponse.json({ url, objectName });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to upload media";
-    return NextResponse.json({ error: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? "Administrator access required" : message }, { status: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? 403 : 400 });
+    return errorResponse("admin.media.upload", error, {
+      fallbackMessage: "Unable to upload media",
+      publicMessages: { ADMIN_REQUIRED: "Administrator access required", AUTH_REQUIRED: "Administrator access required" },
+    });
   }
 }
