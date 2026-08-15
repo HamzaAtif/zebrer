@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { ZodError } from "zod";
+import { AppError } from "@/lib/errors";
 import { requireAdmin, requireAppCheck } from "@/lib/server/auth";
+import { errorResponse } from "@/lib/server/error-response";
 import { deleteAdminResource, getAdminStore, saveAdminResource } from "@/lib/server/admin-store";
 import { assertRateLimit } from "@/lib/server/rate-limit";
 import { adminMutationSchema, parseAdminResource } from "@/lib/validation-admin";
@@ -11,11 +12,10 @@ export const runtime = "nodejs";
 
 const resources = new Set<AdminWritableResource>(["products", "categories", "collections", "sizeGuides", "campaigns", "coupons", "shippingZones", "content"]);
 
-function errorResponse(error: unknown) {
-  if (error instanceof ZodError) return NextResponse.json({ error: error.issues[0]?.message || "Invalid admin data", issues: error.issues }, { status: 400 });
-  const message = error instanceof Error ? error.message : "Unable to update store data";
-  return NextResponse.json({ error: message === "ADMIN_REQUIRED" ? "Administrator access required" : message }, { status: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? 403 : 400 });
-}
+const storeErrorOptions = {
+  fallbackMessage: "Unable to update store data",
+  publicMessages: { ADMIN_REQUIRED: "Administrator access required", AUTH_REQUIRED: "Administrator access required" },
+};
 
 export async function GET(request: Request) {
   try {
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     assertRateLimit("admin-store-read", user.uid, 180, 10 * 60 * 1000);
     return NextResponse.json({ store: await getAdminStore(user) });
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse("admin.store.read", error, storeErrorOptions);
   }
 }
 
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     revalidatePath("/", "layout");
     return NextResponse.json({ value: saved });
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse("admin.store.save", error, storeErrorOptions);
   }
 }
 
@@ -51,11 +51,11 @@ export async function DELETE(request: Request) {
     const url = new URL(request.url);
     const resource = url.searchParams.get("resource") as AdminWritableResource | null;
     const id = url.searchParams.get("id") || "";
-    if (!resource || !resources.has(resource)) throw new Error("Invalid admin resource");
+    if (!resource || !resources.has(resource)) throw new AppError("Invalid admin resource");
     const deleted = await deleteAdminResource(user, resource, id);
     revalidatePath("/", "layout");
     return NextResponse.json({ deleted });
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse("admin.store.delete", error, storeErrorOptions);
   }
 }

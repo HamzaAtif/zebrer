@@ -1,5 +1,6 @@
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
+import { codedError } from "@/lib/errors";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
 
 export interface TrustedUser {
@@ -12,9 +13,9 @@ export interface TrustedUser {
 
 export async function requireAppCheck(request: Request) {
   if (process.env.REQUIRE_APP_CHECK !== "true" || process.env.FIRESTORE_EMULATOR_HOST) return;
-  if (!firebaseServerAvailable()) throw new Error("APP_CHECK_UNAVAILABLE");
+  if (!firebaseServerAvailable()) throw codedError("APP_CHECK_UNAVAILABLE", 503);
   const token = request.headers.get("x-firebase-appcheck");
-  if (!token) throw new Error("APP_CHECK_REQUIRED");
+  if (!token) throw codedError("APP_CHECK_REQUIRED", 403);
   await adminServices().appCheck.verifyToken(token);
 }
 
@@ -46,17 +47,17 @@ export async function requireUser(request: Request): Promise<TrustedUser> {
       };
     }
   }
-  throw new Error("AUTH_REQUIRED");
+  throw codedError("AUTH_REQUIRED", 401);
 }
 
 export async function requireVerifiedUser(request: Request) {
   const user = await requireUser(request);
-  if (!user.emailVerified) throw new Error("EMAIL_VERIFICATION_REQUIRED");
+  if (!user.emailVerified) throw codedError("EMAIL_VERIFICATION_REQUIRED", 403);
   return user;
 }
 
 export async function requireAdmin(request: Request) {
   const user = await requireUser(request);
-  if (!user.admin) throw new Error("ADMIN_REQUIRED");
+  if (!user.admin) throw codedError("ADMIN_REQUIRED", 403);
   return user;
 }

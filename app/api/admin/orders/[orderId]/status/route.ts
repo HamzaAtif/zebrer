@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, requireAppCheck } from "@/lib/server/auth";
+import { errorResponse } from "@/lib/server/error-response";
 import { transitionOrder } from "@/lib/server/orders";
 import { orderTransitionSchema } from "@/lib/validation";
 import { assertRateLimit } from "@/lib/server/rate-limit";
@@ -15,7 +16,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
     const order = await transitionOrder(user, (await params).orderId, input.status, input.reason, input.trackingNumber, input.trackingUrl || undefined, input.internalNotes);
     return NextResponse.json({ order });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to update order";
-    return NextResponse.json({ error: message === "ADMIN_REQUIRED" ? "Administrator access required" : message }, { status: message === "ADMIN_REQUIRED" ? 403 : 400 });
+    return errorResponse("admin.orders.status", error, {
+      fallbackMessage: "Unable to update order",
+      publicMessages: { ADMIN_REQUIRED: "Administrator access required", AUTH_REQUIRED: "Administrator access required" },
+    });
   }
 }

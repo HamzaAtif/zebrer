@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
+import { AppError, codedError } from "@/lib/errors";
 import { calculateCheckout } from "@/lib/commerce/checkout";
 import { validateCoupon } from "@/lib/commerce/coupon";
 import { assertOrderTransition } from "@/lib/commerce/order-status";
@@ -15,7 +16,7 @@ function humanOrderNumber() {
 }
 
 export async function createOrder(user: TrustedUser, input: { idempotencyKey: string; lines: CartLine[]; customer: CustomerAddress; couponCode?: string }) {
-  if (input.customer.email.toLowerCase() !== user.email.toLowerCase()) throw new Error("Checkout email must match the verified account email");
+  if (input.customer.email.toLowerCase() !== user.email.toLowerCase()) throw new AppError("Checkout email must match the verified account email");
   if (user.demo || !firebaseServerAvailable()) return createDemoOrder({ ...input, userId: user.uid });
 
   const { db } = adminServices();
@@ -30,7 +31,7 @@ export async function createOrder(user: TrustedUser, input: { idempotencyKey: st
 
     const productIds = [...new Set(input.lines.map((line) => line.productId))];
     const productSnapshots = await Promise.all(productIds.map((id) => transaction.get(db.collection("products").doc(id))));
-    if (productSnapshots.some((snapshot) => !snapshot.exists)) throw new Error("A product is no longer available");
+    if (productSnapshots.some((snapshot) => !snapshot.exists)) throw new AppError("A product is no longer available", { status: 409 });
     let catalog = productSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as Product);
     const variantIds = [...new Set(input.lines.map((line) => line.variantId))];
     const inventoryRefs = variantIds.map((id) => db.collection("inventory").doc(id));
@@ -47,7 +48,7 @@ export async function createOrder(user: TrustedUser, input: { idempotencyKey: st
       return campaign ? { ...product, compareAtPrice: campaign.compareAtPrice, price: campaign.salePrice } : product;
     });
     const shippingZones = shippingSnapshot.docs.map((document) => ({ id: document.id, ...document.data() }) as AdminShippingZone);
-    if (!shippingZones.length) throw new Error("Shipping zones are not configured");
+    if (!shippingZones.length) throw new AppError("Shipping is temporarily unavailable", { status: 503, code: "SHIPPING_UNCONFIGURED" });
 
     const base = calculateCheckout(input.lines, input.customer, catalog, inventory, { shippingZones });
     let couponDiscount = 0;
@@ -58,7 +59,7 @@ export async function createOrder(user: TrustedUser, input: { idempotencyKey: st
     if (input.couponCode) {
       couponCode = input.couponCode.trim().toUpperCase();
       const couponSnapshot = await transaction.get(db.collection("coupons").where("code", "==", couponCode).limit(1));
-      if (couponSnapshot.empty) throw new Error("Coupon is not valid");
+      if (couponSnapshot.empty) throw new AppError("Coupon is not valid");
       const couponDocument = couponSnapshot.docs[0];
       couponReference = couponDocument.ref;
       redemptionReference = db.collection("couponRedemptions").doc(`${couponDocument.id}__${user.uid}`);
@@ -118,13 +119,13 @@ export async function listOrders(user: TrustedUser) {
 }
 
 export async function transitionOrder(user: TrustedUser, id: string, next: OrderStatus, reason?: string, trackingNumber?: string, trackingUrl?: string, internalNotes?: string) {
-  if (!user.admin) throw new Error("ADMIN_REQUIRED");
+  if (!user.admin) throw codedError("ADMIN_REQUIRED", 403);
   if (user.demo || !firebaseServerAvailable()) return transitionDemoOrder(id, next, user.uid, reason, trackingNumber, trackingUrl, internalNotes);
   const { db } = adminServices();
   return db.runTransaction(async (transaction) => {
     const reference = db.collection("orders").doc(id);
     const snapshot = await transaction.get(reference);
-    if (!snapshot.exists) throw new Error("Order not found");
+    if (!snapshot.exists) throw new AppError("Order not found", { status: 404 });
     const order = snapshot.data() as Order;
     assertOrderTransition(order.status, next);
     const now = new Date().toISOString();

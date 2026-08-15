@@ -1,3 +1,4 @@
+import { AppError } from "@/lib/errors";
 import type { OrderStatus } from "@/lib/types";
 
 export const orderTransitions: Record<OrderStatus, OrderStatus[]> = {
@@ -15,6 +16,6 @@ export function canTransitionOrder(from: OrderStatus, to: OrderStatus) {
 }
 
 export function assertOrderTransition(from: OrderStatus, to: OrderStatus) {
-  if (!canTransitionOrder(from, to)) throw new Error(`Cannot move order from ${from} to ${to}`);
+  if (!canTransitionOrder(from, to)) throw new AppError(`Cannot move order from ${from} to ${to}`);
 }
 

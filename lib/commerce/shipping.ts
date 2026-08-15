@@ -1,3 +1,4 @@
+import { AppError } from "@/lib/errors";
 import { assertIntegerPkr } from "@/lib/commerce/money";
 
 export interface ShippingZone {
@@ -46,12 +47,12 @@ export function calculateShipping(
   assertIntegerPkr(subtotal, "subtotal");
   const normalizedProvince = normalizeLocation(province);
   const normalizedCity = normalizeLocation(city);
-  if (!normalizedProvince || !normalizedCity) throw new Error("Province and city are required");
+  if (!normalizedProvince || !normalizedCity) throw new AppError("Province and city are required");
 
   const exact = zones.find((zone) => zone.cities.includes(normalizedCity));
   const fallback = zones.find((zone) => !zone.cities.length && zone.provinces.includes(normalizedProvince));
   const zone = exact || fallback;
-  if (!zone) throw new Error("This location is not in the approved serviceable-area list");
+  if (!zone) throw new AppError("This location is not in the approved serviceable-area list");
   const threshold = zone.freeShippingThreshold === undefined ? freeThreshold : zone.freeShippingThreshold;
   const fee = threshold !== null && subtotal >= threshold ? 0 : zone.fee;
   if (fee > 0) assertIntegerPkr(fee, "shipping fee");

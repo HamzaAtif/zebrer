@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { codedError } from "@/lib/errors";
 
 interface Counter { count: number; resetAt: number }
 const counters = new Map<string, Counter>();
@@ -12,6 +13,6 @@ export function assertRateLimit(bucket: string, identifier: string, limit: numbe
     counters.set(opaque, { count: 1, resetAt: now + windowMs });
     return;
   }
-  if (current.count >= limit) throw new Error("RATE_LIMITED");
+  if (current.count >= limit) throw codedError("RATE_LIMITED", 429);
   current.count += 1;
 }
