@@ -1,4 +1,29 @@
-import type { CartLine, Product } from "@/lib/types";
+import type { CartLine, Product, ProductVariant } from "@/lib/types";
+
+export const maxCartQuantity = 10;
+
+export interface ResolvedCartLine {
+  line: CartLine;
+  product: Product;
+  variant: ProductVariant;
+}
+
+/** Pairs cart lines with their catalog product and variant, dropping lines the catalog no longer has. */
+export function resolveCartLines(lines: CartLine[], catalog: Product[]): ResolvedCartLine[] {
+  return lines.flatMap((line) => {
+    const product = catalog.find((entry) => entry.id === line.productId);
+    const variant = product?.variants.find((entry) => entry.id === line.variantId);
+    return product && variant ? [{ line, product, variant }] : [];
+  });
+}
+
+export function cartSubtotal(items: ResolvedCartLine[]) {
+  return items.reduce((sum, { line, product }) => sum + product.price * line.quantity, 0);
+}
+
+export function selectableQuantity(stock: number) {
+  return Math.max(1, Math.min(stock, maxCartQuantity));
+}
 
 export interface CartMergeResult {
   lines: CartLine[];
@@ -22,7 +47,7 @@ export function mergeCarts(local: CartLine[], remote: CartLine[], catalog: Produ
       notices.push("An unavailable item was removed during cart merge.");
       return [];
     }
-    const quantity = Math.min(line.quantity, variant.stock, 10);
+    const quantity = Math.min(line.quantity, variant.stock, maxCartQuantity);
     if (quantity !== line.quantity) notices.push(`${product.name} was adjusted to available stock.`);
     return [{ ...line, quantity }];
   });

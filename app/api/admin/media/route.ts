@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/api-response";
 import { requireAdmin, requireAppCheck } from "@/lib/server/auth";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
 import { assertRateLimit } from "@/lib/server/rate-limit";
+import { isResourceId } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -17,7 +19,7 @@ export async function POST(request: Request) {
     const file = form.get("file");
     const productId = String(form.get("productId") || "");
     if (!(file instanceof File)) throw new Error("Choose an image file");
-    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(productId)) throw new Error("Save a valid product ID before uploading media");
+    if (!isResourceId(productId)) throw new Error("Save a valid product ID before uploading media");
     const extension = contentTypes[file.type];
     if (!extension) throw new Error("Use JPEG, PNG, WebP, or AVIF media");
     if (file.size < 1 || file.size > 15 * 1024 * 1024) throw new Error("Media must be smaller than 15 MB");
@@ -28,7 +30,6 @@ export async function POST(request: Request) {
     const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(objectName)}?alt=media&token=${token}`;
     return NextResponse.json({ url, objectName });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to upload media";
-    return NextResponse.json({ error: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? "Administrator access required" : message }, { status: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? 403 : 400 });
+    return apiErrorResponse(error, { fallback: "Unable to upload media", scope: "admin" });
   }
 }

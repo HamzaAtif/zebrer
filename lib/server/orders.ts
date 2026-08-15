@@ -2,17 +2,15 @@ import "server-only";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { calculateCheckout } from "@/lib/commerce/checkout";
 import { validateCoupon } from "@/lib/commerce/coupon";
+import { createOrderNumber } from "@/lib/commerce/order-number";
 import { assertOrderTransition } from "@/lib/commerce/order-status";
-import { isCampaignActive } from "@/lib/commerce/promotion";
+import { applyCampaignPricing } from "@/lib/commerce/promotion";
 import { createDemoOrder, getDemoOrder, listDemoOrders, transitionDemoOrder } from "@/lib/server/demo-store";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
+import { docsWithId } from "@/lib/server/firestore";
 import type { TrustedUser } from "@/lib/server/auth";
 import type { CartLine, CustomerAddress, Order, OrderStatus, Product } from "@/lib/types";
 import type { AdminCampaign, AdminCoupon, AdminShippingZone } from "@/lib/admin-types";
-
-function humanOrderNumber() {
-  return `ZBR-${new Date().toISOString().slice(0, 7).replace("-", "")}-${crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
-}
 
 export async function createOrder(user: TrustedUser, input: { idempotencyKey: string; lines: CartLine[]; customer: CustomerAddress; couponCode?: string }) {
   if (input.customer.email.toLowerCase() !== user.email.toLowerCase()) throw new Error("Checkout email must match the verified account email");
@@ -41,12 +39,8 @@ export async function createOrder(user: TrustedUser, input: { idempotencyKey: st
       transaction.get(db.collection("campaigns").where("published", "==", true).limit(50)),
       transaction.get(db.collection("shippingZones").where("active", "==", true).limit(100)),
     ]);
-    const campaigns = campaignSnapshot.docs.map((document) => ({ id: document.id, ...document.data() }) as AdminCampaign).filter((campaign) => isCampaignActive(campaign, nowDate));
-    catalog = catalog.map((product) => {
-      const campaign = campaigns.find((entry) => entry.eligibleProductIds.includes(product.id));
-      return campaign ? { ...product, compareAtPrice: campaign.compareAtPrice, price: campaign.salePrice } : product;
-    });
-    const shippingZones = shippingSnapshot.docs.map((document) => ({ id: document.id, ...document.data() }) as AdminShippingZone);
+    catalog = applyCampaignPricing(catalog, docsWithId<AdminCampaign>(campaignSnapshot), nowDate);
+    const shippingZones = docsWithId<AdminShippingZone>(shippingSnapshot);
     if (!shippingZones.length) throw new Error("Shipping zones are not configured");
 
     const base = calculateCheckout(input.lines, input.customer, catalog, inventory, { shippingZones });
@@ -73,7 +67,7 @@ export async function createOrder(user: TrustedUser, input: { idempotencyKey: st
     const now = new Date().toISOString();
     const order: Order = {
       id,
-      orderNumber: humanOrderNumber(),
+      orderNumber: createOrderNumber(),
       userId: user.uid,
       customer: calculated.customer,
       items: calculated.items,

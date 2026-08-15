@@ -20,7 +20,7 @@ import {
   signOut,
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { mergeCarts } from "@/lib/commerce/cart";
+import { maxCartQuantity, mergeCarts } from "@/lib/commerce/cart";
 import { products } from "@/lib/catalog";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { isFirebaseClientConfigured } from "@/lib/config";
@@ -223,11 +223,11 @@ function CartProvider({ children }: { children: ReactNode }) {
   const add = useCallback((productId: string, variantId: string, quantity = 1) => {
     setLines((current) => {
       const existing = current.find((line) => line.productId === productId && line.variantId === variantId);
-      return existing ? current.map((line) => line === existing ? { ...line, quantity: Math.min(10, line.quantity + quantity) } : line) : [...current, { productId, variantId, quantity: Math.min(10, Math.max(1, quantity)) }];
+      return existing ? current.map((line) => line === existing ? { ...line, quantity: Math.min(maxCartQuantity, line.quantity + quantity) } : line) : [...current, { productId, variantId, quantity: Math.min(maxCartQuantity, Math.max(1, quantity)) }];
     });
   }, []);
   const update = useCallback((productId: string, variantId: string, quantity: number) => {
-    setLines((current) => quantity <= 0 ? current.filter((line) => line.productId !== productId || line.variantId !== variantId) : current.map((line) => line.productId === productId && line.variantId === variantId ? { ...line, quantity: Math.min(quantity, 10) } : line));
+    setLines((current) => quantity <= 0 ? current.filter((line) => line.productId !== productId || line.variantId !== variantId) : current.map((line) => line.productId === productId && line.variantId === variantId ? { ...line, quantity: Math.min(quantity, maxCartQuantity) } : line));
   }, []);
   const remove = useCallback((productId: string, variantId: string) => setLines((current) => current.filter((line) => line.productId !== productId || line.variantId !== variantId)), []);
   const clear = useCallback(() => setLines([]), []);

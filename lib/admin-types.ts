@@ -105,5 +105,7 @@ export interface AdminStoreSnapshot {
   customers: AdminCustomerSummary[];
 }
 
+export const adminWritableResources = ["products", "categories", "collections", "sizeGuides", "campaigns", "coupons", "shippingZones", "content"] as const;
+
 export type AdminWritableResource = Exclude<keyof AdminStoreSnapshot, "customers">;
 export type AdminWritableValue = Product | AdminCategory | AdminCollection | AdminSizeGuide | AdminCampaign | AdminCoupon | AdminShippingZone | AdminContent;

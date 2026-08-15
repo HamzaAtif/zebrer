@@ -1,18 +1,15 @@
 import "server-only";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { FieldValue } from "firebase-admin/firestore";
-import type { AdminContent, AdminCoupon, AdminCampaign, AdminCategory, AdminCollection, AdminShippingZone, AdminSizeGuide, AdminStoreSnapshot, AdminWritableResource, AdminWritableValue } from "@/lib/admin-types";
+import { adminWritableResources, type AdminContent, type AdminCoupon, type AdminCampaign, type AdminCategory, type AdminCollection, type AdminShippingZone, type AdminSizeGuide, type AdminStoreSnapshot, type AdminWritableResource, type AdminWritableValue } from "@/lib/admin-types";
 import { products as developmentProducts, categoryLabels } from "@/lib/catalog";
 import { siteConfig } from "@/lib/config";
 import { developmentFreeShippingThreshold, developmentShippingZones } from "@/lib/commerce/shipping";
 import { adminServices, firebaseServerAvailable } from "@/lib/server/firebase-admin";
+import { docsWithId, stockByVariantId } from "@/lib/server/firestore";
+import { createJsonFileStore } from "@/lib/server/json-file-store";
+import { isResourceId } from "@/lib/validation";
 import type { TrustedUser } from "@/lib/server/auth";
 import type { Product } from "@/lib/types";
-
-const dataDirectory = path.join(process.cwd(), ".data");
-const demoPath = path.join(dataDirectory, "zebrer-admin-demo.json");
-let demoQueue = Promise.resolve();
 
 function defaultSnapshot(): AdminStoreSnapshot {
   const categories: AdminCategory[] = Object.entries(categoryLabels).map(([slug, label]) => ({ id: slug, slug, label, description: `Development ${label.toLowerCase()} category.`, published: true }));
@@ -25,27 +22,15 @@ function defaultSnapshot(): AdminStoreSnapshot {
   return { products: structuredClone(developmentProducts), categories, collections, sizeGuides, campaigns, coupons, shippingZones, content, customers: [] };
 }
 
-async function loadDemo(): Promise<AdminStoreSnapshot> {
-  try {
-    const parsed = JSON.parse(await readFile(demoPath, "utf8")) as AdminStoreSnapshot;
-    return { ...defaultSnapshot(), ...parsed, customers: [] };
-  } catch {
-    return defaultSnapshot();
-  }
-}
+const demoStore = createJsonFileStore<AdminStoreSnapshot>("zebrer-admin-demo.json", {
+  createDefault: defaultSnapshot,
+  hydrate: (stored) => ({ ...defaultSnapshot(), ...stored, customers: [] }),
+  prepare: (value) => ({ ...value, customers: [] }),
+});
 
-async function saveDemo(data: AdminStoreSnapshot) {
-  await mkdir(dataDirectory, { recursive: true });
-  const temporary = `${demoPath}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify({ ...data, customers: [] }, null, 2), "utf8");
-  await rename(temporary, demoPath);
-}
-
-function serialDemo<T>(operation: () => Promise<T>) {
-  const result = demoQueue.then(operation, operation);
-  demoQueue = result.then(() => undefined, () => undefined);
-  return result;
-}
+const loadDemo = () => demoStore.read();
+const saveDemo = (data: AdminStoreSnapshot) => demoStore.write(data);
+const serialDemo = demoStore.serialize;
 
 function assertAdmin(user: TrustedUser) {
   if (!user.admin) throw new Error("ADMIN_REQUIRED");
@@ -59,17 +44,16 @@ export async function getAdminStore(user: TrustedUser): Promise<AdminStoreSnapsh
   assertAdmin(user);
   if (user.demo || !firebaseServerAvailable()) return loadDemo();
   const { db } = adminServices();
-  const resourceNames: AdminWritableResource[] = ["products", "categories", "collections", "sizeGuides", "campaigns", "coupons", "shippingZones", "content"];
+  const resourceNames: AdminWritableResource[] = [...adminWritableResources];
   const [resources, customersSnapshot, inventorySnapshot] = await Promise.all([
     Promise.all(resourceNames.map((resource) => db.collection(resource).limit(500).get())),
     db.collection("users").orderBy("updatedAt", "desc").limit(100).get().catch(() => db.collection("users").limit(100).get()),
     db.collection("inventory").limit(2_000).get(),
   ]);
-  const inventory = Object.fromEntries(inventorySnapshot.docs.map((document) => [document.id, Number(document.get("stock") || 0)]));
+  const inventory = stockByVariantId(inventorySnapshot);
   const snapshot = defaultSnapshot();
   for (const [index, resource] of resourceNames.entries()) {
-    const values = resources[index].docs.map((document) => ({ id: document.id, ...document.data() }));
-    (snapshot[resource] as AdminWritableValue[]) = values as AdminWritableValue[];
+    (snapshot[resource] as AdminWritableValue[]) = docsWithId<AdminWritableValue>(resources[index]);
   }
   snapshot.products = snapshot.products.map((product) => ({ ...product, variants: product.variants.map((variant) => ({ ...variant, stock: inventory[variant.id] ?? variant.stock })) }));
   snapshot.customers = customersSnapshot.docs.map((document) => ({ uid: document.id, displayName: String(document.get("displayName") || ""), email: String(document.get("email") || ""), phone: String(document.get("phone") || ""), createdAt: String(document.get("createdAt") || ""), updatedAt: String(document.get("updatedAt") || "") }));
@@ -104,7 +88,7 @@ export async function saveAdminResource(user: TrustedUser, resource: AdminWritab
 
 export async function deleteAdminResource(user: TrustedUser, resource: AdminWritableResource, id: string) {
   assertAdmin(user);
-  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) throw new Error("Invalid resource ID");
+  if (!isResourceId(id)) throw new Error("Invalid resource ID");
   if (user.demo || !firebaseServerAvailable()) {
     return serialDemo(async () => {
       const data = await loadDemo();

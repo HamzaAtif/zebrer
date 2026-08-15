@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth, useCart } from "@/components/providers";
-import { authHeaders } from "@/lib/client/api";
+import { ApiError, requestJson } from "@/lib/client/api";
 import { calculateCheckout } from "@/lib/commerce/checkout";
 import { formatPkr } from "@/lib/commerce/money";
 import { buildWhatsAppUrl } from "@/lib/commerce/whatsapp";
@@ -46,11 +46,13 @@ export function CheckoutPage() {
     };
     try {
       if (whatsappOnly) { openWhatsAppRequest(); return; }
-      const headers = await authHeaders(user, getIdToken);
-      const response = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ idempotencyKey: key, lines, customer, ...(couponCode ? { couponCode } : {}) }) });
-      const payload = await response.json() as { order?: Order; error?: string };
-      if (response.status === 401 && payload.error === "AUTH_REQUIRED" && process.env.NODE_ENV === "production") { openWhatsAppRequest(); return; }
-      if (!response.ok) throw new Error(payload.error || "Unable to place order");
+      let payload: { order?: Order };
+      try {
+        payload = await requestJson<{ order?: Order }>(user, getIdToken, "/api/checkout", { method: "POST", json: { idempotencyKey: key, lines, customer, ...(couponCode ? { couponCode } : {}) }, fallbackError: "Unable to place order" });
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 401 && failure.message === "AUTH_REQUIRED" && process.env.NODE_ENV === "production") { openWhatsAppRequest(); return; }
+        throw failure;
+      }
       if (!payload.order) throw new Error("The recorded order could not be loaded");
       const whatsappUrl = buildWhatsAppUrl(payload.order, siteConfig.whatsappNumber);
       clear(); setKey(crypto.randomUUID());

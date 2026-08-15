@@ -2,6 +2,12 @@ import { z } from "zod";
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
+export const resourceIdPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+export function isResourceId(value: string) {
+  return resourceIdPattern.test(value);
+}
+
 export const cartLineSchema = z.object({
   productId: text(1, 80),
   variantId: text(1, 120),

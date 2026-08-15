@@ -5,18 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { CartQuantity, ShippingProgress } from "@/components/cart-ui";
 import { useCart } from "@/components/providers";
+import { cartSubtotal, resolveCartLines, selectableQuantity } from "@/lib/commerce/cart";
 import { formatPkr } from "@/lib/commerce/money";
 
 export function CartDrawer() {
   const { lines, catalog, count, update, remove } = useCart();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const items = lines.flatMap((line) => {
-    const product = catalog.find((entry) => entry.id === line.productId);
-    const variant = product?.variants.find((entry) => entry.id === line.variantId);
-    return product && variant ? [{ line, product, variant }] : [];
-  });
-  const subtotal = items.reduce((sum, { line, product }) => sum + product.price * line.quantity, 0);
+  const items = resolveCartLines(lines, catalog);
+  const subtotal = cartSubtotal(items);
 
   useEffect(() => {
     const node = dialog.current;
@@ -37,7 +34,7 @@ export function CartDrawer() {
             <div className="mini-line-copy">
               <Link className="mini-line-name" href={`/products/${product.slug}`} onClick={() => setOpen(false)}>{product.name}</Link>
               <small>{variant.size} · {variant.color}</small>
-              <div className="mini-line-actions"><CartQuantity label={product.name} value={line.quantity} max={Math.max(1, Math.min(variant.stock, 10))} onChange={(quantity) => update(line.productId, line.variantId, quantity)} /><button className="text-button" type="button" onClick={() => remove(line.productId, line.variantId)}>Remove</button></div>
+              <div className="mini-line-actions"><CartQuantity label={product.name} value={line.quantity} max={selectableQuantity(variant.stock)} onChange={(quantity) => update(line.productId, line.variantId, quantity)} /><button className="text-button" type="button" onClick={() => remove(line.productId, line.variantId)}>Remove</button></div>
             </div>
             <strong className="mini-line-price">{formatPkr(product.price * line.quantity)}</strong>
           </article>)}
