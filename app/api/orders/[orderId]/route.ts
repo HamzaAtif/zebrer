@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/api-response";
 import { requireUser } from "@/lib/server/auth";
 import { getOrder } from "@/lib/server/orders";
 
@@ -10,8 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     const order = await getOrder(user, (await params).orderId);
     if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
     return NextResponse.json({ order });
-  } catch {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  } catch (error) {
+    return apiErrorResponse(error, { fallback: "Unable to load this order" });
   }
 }
-

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/api-response";
 import { checkoutSchema } from "@/lib/validation";
 import { requireAppCheck, requireVerifiedUser } from "@/lib/server/auth";
 import { createOrder } from "@/lib/server/orders";
@@ -17,8 +18,6 @@ export async function POST(request: Request) {
     queueOrderEmails(result.order).catch(() => undefined);
     return NextResponse.json(result, { status: result.duplicate ? 200 : 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to create order";
-    const status = message === "AUTH_REQUIRED" ? 401 : message === "EMAIL_VERIFICATION_REQUIRED" || message.startsWith("APP_CHECK") ? 403 : message === "RATE_LIMITED" ? 429 : 400;
-    return NextResponse.json({ error: status >= 500 ? "Unable to create order" : message }, { status });
+    return apiErrorResponse(error, { fallback: "Unable to create order" });
   }
 }

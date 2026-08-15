@@ -3,6 +3,13 @@ export interface CampaignWindow {
   endsAt: string;
 }
 
+export interface CampaignPricing extends CampaignWindow {
+  compareAtPrice: number;
+  salePrice: number;
+  eligibleProductIds: string[];
+  published?: boolean;
+}
+
 export function isCampaignActive(campaign: CampaignWindow, now = new Date()) {
   const start = Date.parse(campaign.startsAt);
   const end = Date.parse(campaign.endsAt);
@@ -21,6 +28,15 @@ export function countdownParts(endsAt: string, now = new Date()) {
     minutes: Math.floor((totalSeconds % 3600) / 60),
     seconds: totalSeconds % 60,
   };
+}
+
+/** Overrides catalog pricing with every published campaign that is live at `now`. */
+export function applyCampaignPricing<T extends { id: string; price: number; compareAtPrice?: number }>(products: T[], campaigns: CampaignPricing[], now = new Date()): T[] {
+  const active = campaigns.filter((campaign) => campaign.published !== false && isCampaignActive(campaign, now));
+  return products.map((product) => {
+    const campaign = active.find((entry) => entry.eligibleProductIds.includes(product.id));
+    return campaign ? { ...product, compareAtPrice: campaign.compareAtPrice, price: campaign.salePrice } : product;
+  });
 }
 
 export function karachiDateTime(iso: string) {

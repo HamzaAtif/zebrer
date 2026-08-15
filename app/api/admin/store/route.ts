@@ -1,20 +1,18 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { ZodError } from "zod";
+import { apiErrorResponse } from "@/lib/server/api-response";
 import { requireAdmin, requireAppCheck } from "@/lib/server/auth";
 import { deleteAdminResource, getAdminStore, saveAdminResource } from "@/lib/server/admin-store";
 import { assertRateLimit } from "@/lib/server/rate-limit";
 import { adminMutationSchema, parseAdminResource } from "@/lib/validation-admin";
-import type { AdminWritableResource } from "@/lib/admin-types";
+import { adminWritableResources, type AdminWritableResource } from "@/lib/admin-types";
 
 export const runtime = "nodejs";
 
-const resources = new Set<AdminWritableResource>(["products", "categories", "collections", "sizeGuides", "campaigns", "coupons", "shippingZones", "content"]);
+const resources = new Set<AdminWritableResource>(adminWritableResources);
 
 function errorResponse(error: unknown) {
-  if (error instanceof ZodError) return NextResponse.json({ error: error.issues[0]?.message || "Invalid admin data", issues: error.issues }, { status: 400 });
-  const message = error instanceof Error ? error.message : "Unable to update store data";
-  return NextResponse.json({ error: message === "ADMIN_REQUIRED" ? "Administrator access required" : message }, { status: message === "ADMIN_REQUIRED" || message === "AUTH_REQUIRED" ? 403 : 400 });
+  return apiErrorResponse(error, { fallback: "Unable to update store data", scope: "admin" });
 }
 
 export async function GET(request: Request) {

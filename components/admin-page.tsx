@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers";
 import { CampaignAdmin, CatalogAdmin, ContentAdmin, CustomerAdmin, ShippingAdmin, type DeleteAdminResource, type SaveAdminResource, type UploadAdminMedia } from "@/components/admin-store-sections";
-import { authHeaders } from "@/lib/client/api";
+import { requestJson } from "@/lib/client/api";
 import { formatPkr } from "@/lib/commerce/money";
 import { orderTransitions } from "@/lib/commerce/order-status";
 import type { AdminStoreSnapshot, AdminWritableResource, AdminWritableValue } from "@/lib/admin-types";
@@ -42,11 +42,10 @@ export function AdminPage() {
     if (!user?.isAdmin) return;
     setBusy(true);
     try {
-      const headers = await authHeaders(user, getIdToken);
-      const [ordersResponse, storeResponse] = await Promise.all([fetch("/api/admin/orders", { headers }), fetch("/api/admin/store", { headers })]);
-      const [ordersData, storeData] = await Promise.all([ordersResponse.json(), storeResponse.json()]);
-      if (!ordersResponse.ok) throw new Error(ordersData.error);
-      if (!storeResponse.ok) throw new Error(storeData.error);
+      const [ordersData, storeData] = await Promise.all([
+        requestJson<{ orders: Order[] }>(user, getIdToken, "/api/admin/orders", { fallbackError: "Unable to load administration data" }),
+        requestJson<{ store: AdminStoreSnapshot }>(user, getIdToken, "/api/admin/store", { fallbackError: "Unable to load administration data" }),
+      ]);
       setOrders(ordersData.orders);
       setStore(storeData.store);
     } catch (error) {
@@ -64,10 +63,7 @@ export function AdminPage() {
   const save: SaveAdminResource = async (resource, value) => {
     setBusy(true); setMessage("");
     try {
-      const headers = await authHeaders(user, getIdToken);
-      const response = await fetch("/api/admin/store", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ resource, value }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to save");
+      const data = await requestJson<{ value: AdminWritableValue }>(user, getIdToken, "/api/admin/store", { method: "POST", json: { resource, value }, fallbackError: "Unable to save" });
       setStore((current) => current ? replaceResource(current, resource, data.value) : current);
       setMessage(`${resource} saved.`);
     } catch (error) {
@@ -80,10 +76,7 @@ export function AdminPage() {
     if (!window.confirm(`Delete ${resource}/${id}? This cannot be undone.`)) return;
     setBusy(true); setMessage("");
     try {
-      const headers = await authHeaders(user, getIdToken);
-      const response = await fetch(`/api/admin/store?resource=${encodeURIComponent(resource)}&id=${encodeURIComponent(id)}`, { method: "DELETE", headers });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to delete");
+      await requestJson(user, getIdToken, `/api/admin/store?resource=${encodeURIComponent(resource)}&id=${encodeURIComponent(id)}`, { method: "DELETE", fallbackError: "Unable to delete" });
       setStore((current) => current ? removeResource(current, resource, id) : current);
       setMessage(`${resource}/${id} deleted.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to delete"); } finally { setBusy(false); }
@@ -92,23 +85,17 @@ export function AdminPage() {
   const upload: UploadAdminMedia = async (productId, file) => {
     setBusy(true); setMessage("");
     try {
-      const headers = await authHeaders(user, getIdToken);
       const form = new FormData(); form.set("productId", productId); form.set("file", file);
-      const response = await fetch("/api/admin/media", { method: "POST", headers, body: form });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to upload media");
+      const data = await requestJson<{ url: string }>(user, getIdToken, "/api/admin/media", { method: "POST", body: form, fallbackError: "Unable to upload media" });
       setMessage("Media uploaded. Save the product to publish the new URL.");
-      return data.url as string;
+      return data.url;
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to upload media"); throw error; } finally { setBusy(false); }
   };
 
   const updateStatus = async (order: Order, status: OrderStatus, detail: { reason?: string; trackingNumber?: string; trackingUrl?: string; internalNotes?: string } = {}) => {
     setBusy(true); setMessage("");
     try {
-      const headers = await authHeaders(user, getIdToken);
-      const response = await fetch(`/api/admin/orders/${order.id}/status`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ status, ...detail }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      const data = await requestJson<{ order: Order }>(user, getIdToken, `/api/admin/orders/${order.id}/status`, { method: "POST", json: { status, ...detail }, fallbackError: "Unable to update order" });
       setOrders((current) => current.map((entry) => entry.id === order.id ? data.order : entry));
       setMessage(`${order.orderNumber} moved to ${status}.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to update order"); } finally { setBusy(false); }
